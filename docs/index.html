@@ -1749,5 +1749,48 @@ if (document.getElementById("liveSignals")) {
      arrives as "V12 TECA · researched by DataVist". Loads async; if DataVist is
      unreachable the page is unaffected. Origin must be listed in EMBED_ORIGINS. -->
 <script src="https://datavist.onrender.com/embed.js" data-app="nexion" data-voice="teca" async></script>
+
+<script>
+/* ── Checkout activation: ?welcome=<tier>&session=cs_… → exchange for the customer key, shown ONCE ── */
+(function () {
+  "use strict";
+  var q = new URLSearchParams(location.search);
+  var tier = q.get("welcome"), sess = q.get("session");
+  if (!tier) return;
+  var BASE = (window.NEXION_API_BASE || "https://nexion-platform.onrender.com").replace(/\/$/, "");
+  var wrap = document.createElement("div");
+  wrap.style.cssText = "position:fixed;inset:0;z-index:999;background:rgba(4,4,8,.78);display:flex;align-items:center;justify-content:center;padding:16px";
+  var card = document.createElement("div");
+  card.style.cssText = "width:min(94vw,520px);background:#0d0d15;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:30px;color:#f5f4f9;font-family:system-ui,sans-serif";
+  wrap.appendChild(card);
+  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]})}
+  function close(){ wrap.remove(); try{history.replaceState(null,"",location.pathname);}catch(e){} }
+  function render(html){ card.innerHTML = html; var b=card.querySelector("[data-close]"); if(b) b.onclick=close; }
+  document.body.appendChild(wrap);
+  var tierName = tier.charAt(0).toUpperCase()+tier.slice(1);
+  if (!sess) {
+    render('<h3 style="margin:0 0 8px">Welcome to NEXION '+esc(tierName)+'</h3><p style="color:#bdbccb;font-size:14px">Your subscription is active. Your access key arrives with activation-enabled checkouts; contact us any time for help.</p><button data-close style="margin-top:16px;width:100%;padding:11px;border-radius:10px;border:0;background:linear-gradient(135deg,#9d8cf2,#5b9bf5);color:#fff;font-weight:600;cursor:pointer">Enter NEXION</button>');
+    return;
+  }
+  render('<h3 style="margin:0 0 8px">Activating your NEXION '+esc(tierName)+' subscription…</h3><p style="color:#83828f;font-size:13px">Verifying your checkout with Stripe.</p>');
+  fetch(BASE + "/api/billing/activate?session_id=" + encodeURIComponent(sess))
+    .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
+    .then(function(res){
+      if (!res.ok) throw new Error(res.j && res.j.error || "activation failed");
+      var k = res.j.key;
+      render('<h3 style="margin:0 0 6px">You\u2019re in — NEXION '+esc(res.j.tier.charAt(0).toUpperCase()+res.j.tier.slice(1))+'</h3>'+
+        '<p style="color:#bdbccb;font-size:13.5px">This is your API access key. <b style="color:#ffb020">It is shown once and never stored by NEXION</b> — copy it somewhere safe now. Your access follows your subscription automatically.</p>'+
+        '<div style="margin:14px 0;padding:12px;background:#07070b;border:1px solid rgba(255,255,255,.15);border-radius:10px;font-family:monospace;font-size:11.5px;word-break:break-all" id="nxKeyBox">'+esc(k)+'</div>'+
+        '<div style="display:flex;gap:10px"><button id="nxCopy" style="flex:1;padding:11px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#f5f4f9;font-weight:600;cursor:pointer">Copy key</button>'+
+        '<button data-close style="flex:1;padding:11px;border-radius:10px;border:0;background:linear-gradient(135deg,#9d8cf2,#5b9bf5);color:#fff;font-weight:600;cursor:pointer">I saved it — enter</button></div>'+
+        '<p style="color:#83828f;font-size:11.5px;margin-top:10px">Use it as <code>Authorization: Bearer &lt;key&gt;</code> against '+esc(BASE)+'. Manage or cancel any time via your Stripe receipt email.</p>');
+      var c = card.querySelector("#nxCopy");
+      if (c) c.onclick = function(){ try{ navigator.clipboard.writeText(k); c.textContent = "Copied ✓"; }catch(e){ c.textContent = "Select & copy above"; } };
+    })
+    .catch(function(e){
+      render('<h3 style="margin:0 0 8px">Almost there</h3><p style="color:#bdbccb;font-size:14px">Your payment went through, but automatic key activation hit a snag: <i>'+esc(e.message)+'</i>. Nothing is lost — your subscription is safe in Stripe. Reload this page to retry, or reply to your Stripe receipt and we\u2019ll activate you by hand.</p><button data-close style="margin-top:16px;width:100%;padding:11px;border-radius:10px;border:0;background:linear-gradient(135deg,#9d8cf2,#5b9bf5);color:#fff;font-weight:600;cursor:pointer">Enter NEXION</button>');
+    });
+})();
+</script>
 </body>
 </html>

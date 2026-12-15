@@ -1,4 +1,5 @@
 import { validateWebhookUrl } from "../lib/webhook-policy.js";
+import { registerBillingRoutes, CUSTOMER_ROUTE_PREFIXES, checkCustomerKey } from "./billing.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import { z } from "zod";
@@ -79,21 +80,49 @@ export async function buildServer(): Promise<FastifyInstance> {
     return payload;
   });
   // Public health endpoint; every API operation requires the operator key.
+  // Keep the raw request body available for Stripe webhook signature checks.
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+    (req as any).rawBody = body;
+    try { done(null, body === "" ? {} : JSON.parse(body as string)); }
+    catch (e) { done(e as Error, undefined); }
+  });
+
+  // Three authentication lanes for /api/*:
+  //   1. Public read-only signal routes (GET; the public dashboard) — PUBLIC_READ_API.
+  //   2. Billing routes — each authenticates itself (webhook signature / session id / customer key).
+  //   3. Customer keys (nxk_…) — product routes only, live-checked against Stripe.
+  //   4. Operator key — everything.
+  const PUBLIC_READ_PREFIXES = ["/api/nexion/rubric", "/api/nexion/repo/", "/api/nexion/service/"];
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/api/")) return;
+    const path = req.url.split("?")[0];
+    if (config.PUBLIC_READ_API && req.method === "GET" &&
+        PUBLIC_READ_PREFIXES.some(p => path === p || path.startsWith(p))) return;
+    if (path.startsWith("/api/billing/")) return; // self-authenticating
     if (!config.API_KEY) {
       if (config.NODE_ENV === "production") return reply.code(503).send({ error: "API authentication unavailable" });
       return;
     }
-    const supplied = req.headers.authorization;
+    const supplied = req.headers.authorization ?? "";
+    if (supplied.startsWith("Bearer nxk_")) {
+      if (!CUSTOMER_ROUTE_PREFIXES.some(p => path === p || path.startsWith(p))) {
+        return reply.code(403).send({ error: "operator key required for this route" });
+      }
+      const verdict = await checkCustomerKey(supplied.slice(7));
+      if (verdict === "ok") return;
+      return reply.code(verdict === "inactive" ? 403 : 401)
+        .send({ error: verdict === "inactive" ? "subscription inactive" : "Unauthorized" });
+    }
     const expected = `Bearer ${config.API_KEY}`;
     const { timingSafeEqual } = await import("node:crypto");
-    const a = Buffer.from(supplied ?? "");
+    const a = Buffer.from(supplied);
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) {
       return reply.code(401).send({ error: "Unauthorized" });
     }
   });
+
+  registerBillingRoutes(app);
 
   seedDefaultDestinations();
 
@@ -120,7 +149,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   // ---- NEXION ----
-  app.get("/api/nexion/rubric", async () => ({ rubric: nexion.rubric() }));
+  app.get("/api/nexion/rubric", { preHandler: rateLimit(120, 60_000) }, async () => ({ rubric: nexion.rubric() }));
 
   app.post("/api/nexion/assess", async (req, reply) => {
     const parsed = assessBody.safeParse(req.body);
@@ -130,11 +159,17 @@ export async function buildServer(): Promise<FastifyInstance> {
     return nexion.assess(rest);
   });
 
-  app.get<{ Params: { owner: string; repo: string } }>("/api/nexion/repo/:owner/:repo/health", async (req) => {
-    return getRepoHealth(`${req.params.owner}/${req.params.repo}`);
+  app.get<{ Params: { owner: string; repo: string } }>("/api/nexion/repo/:owner/:repo/health", { preHandler: rateLimit(60, 60_000) }, async (req, reply) => {
+    try {
+      return await getRepoHealth(`${req.params.owner}/${req.params.repo}`);
+    } catch (e: any) {
+      // Upstream failure must not masquerade as this API's own auth/status.
+      const status = Number(e?.status);
+      return reply.code(502).send({ error: "GitHub upstream error", upstreamStatus: Number.isFinite(status) ? status : null });
+    }
   });
 
-  app.get<{ Params: { service: string } }>("/api/nexion/service/:service/slo", async (req) => {
+  app.get<{ Params: { service: string } }>("/api/nexion/service/:service/slo", { preHandler: rateLimit(60, 60_000) }, async (req) => {
     return getServiceSlo(req.params.service);
   });
 

@@ -22,6 +22,14 @@ services:
         sync: false
       - key: GITHUB_API_URL
         value: https://api.github.com
+      # Billing (Stripe fulfillment): set STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET
+      # in the dashboard; BILLING_SIGNING_SECRET is generated and signs customer keys.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: BILLING_SIGNING_SECRET
+        generateValue: true
       - key: DATADOG_API_KEY
         sync: false
       - key: DATADOG_APP_KEY

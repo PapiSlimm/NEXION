@@ -32,6 +32,13 @@ const schema = z.object({
   // Governance & mission
   GOVERNANCE_SWEEP_HOUR: z.coerce.number().min(0).max(23).default(0), // local hour for the daily sweep (default 00:00)
   GOVERNANCE_ENABLE_SWEEP: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
+  PUBLIC_READ_API: z.enum(["true", "false"]).default("true").transform(v => v === "true"), // unauthenticated GET on read-only signal routes (public dashboard)
+
+  // Billing (Stripe) — absent credentials = billing routes answer 503, nothing fakes success
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  BILLING_SIGNING_SECRET: z.string().min(32).optional(),
+
   ALLOW_PRIVATE_WEBHOOK: z.enum(["true", "false"]).default("false").transform(v => v === "true"), // permit webhooks to private hosts (dev only)
   MISSION_PRIORITIZE_FREE_USERS: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
   MISSION_MAX_AUTONOMOUS_SPEND_USD: z.coerce.number().default(0), // 0 = no autonomous spend without human approval
@@ -56,6 +63,7 @@ export const integrations = {
   github: Boolean(config.GITHUB_TOKEN),
   datadog: Boolean(config.DATADOG_API_KEY && config.DATADOG_APP_KEY),
   database: Boolean(config.DATABASE_URL),
+  billing: Boolean(config.STRIPE_SECRET_KEY && config.BILLING_SIGNING_SECRET),
 };
 
 // The platform's standing objective. ORION scores outbound actions against this;
