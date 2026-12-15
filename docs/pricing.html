@@ -156,7 +156,7 @@
   </div>
 
   <div class="tiers" id="tiers"></div>
-  <p class="fine">v2 pricing — upgraded for the V12 intelligence release (TECA assistant, DataVist research, Oversight &amp; Reporting, app embeds). Suggested; pending founder approval. All prices USD. Annual billed upfront. 14-day free trial on all paid tiers.</p>
+  <p class="fine">Checkout is live (Stripe). Every paid tier starts with a 14-day free trial — cancel anytime before it ends and you pay nothing. All prices USD. Annual billed upfront. 14-day free trial on all paid tiers.</p>
 
   <div class="section-head">
     <span class="kicker">Compare</span>
@@ -309,6 +309,12 @@
 
 <script>
 "use strict";
+/* Live Stripe checkout (V12 Multimedia): 14-day trial, promo codes enabled */
+var CHECKOUT = {
+  Builder:  { m: "https://buy.stripe.com/6oU6oHcbD96e3lqgBHdwc04", y: "https://buy.stripe.com/aFa4gz0sVciq09eclrdwc05" },
+  Team:     { m: "https://buy.stripe.com/5kQ00j8Zr96ebRW3OVdwc06", y: "https://buy.stripe.com/28EeVd0sVbem7BG4SZdwc07" },
+  Business: { m: "https://buy.stripe.com/4gM4gzejL2HQe04dpvdwc08", y: "https://buy.stripe.com/eVqfZh2B3bem2hm5X3dwc09" }
+};
 var TIERS = [
   { name:"Explorer", tag:"Solo devs kicking the tires", m:0, feats:[
     "1 seat \u00b7 1 public repo","Readiness scoring engine","Ask V12 TECA \u2014 10 questions / mo","Sample live-signal data","Community support"], dim:["No live GitHub signals"], cta:"Start free", pop:false },
@@ -341,7 +347,12 @@ function renderTiers(){
       '<div class="annual-note">' + note + '</div>' +
       '<ul class="feat">' + t.feats.map(function(f){return '<li>'+f+'</li>';}).join('') +
         t.dim.map(function(f){return '<li class="dim">'+f+'</li>';}).join('') + '</ul>' +
-      '<a class="btn' + (t.pop ? ' primary' : '') + '" href="#">' + t.cta + '</a></div>';
+      (function(){
+        var links = CHECKOUT[t.name];
+        var href = links ? (annual ? links.y : links.m) : "#";
+        var attrs = links ? ' target="_blank" rel="noopener"' : '';
+        return '<a class="btn' + (t.pop ? ' primary' : '') + '" href="' + href + '"' + attrs + '>' + t.cta + '</a></div>';
+      })();
   }).join('');
 }
 function toggleBilling(){
