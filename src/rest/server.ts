@@ -2,6 +2,7 @@ import { validateWebhookUrl } from "../lib/webhook-policy.js";
 import { registerBillingRoutes, CUSTOMER_ROUTE_PREFIXES, checkCustomerKey } from "./billing.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { config, integrations, mission } from "../config.js";
 import * as nexion from "../domains/nexion.js";
@@ -129,6 +130,10 @@ export async function buildServer(): Promise<FastifyInstance> {
   const webhookPermitted = (url: string): boolean => {
     try { validateWebhookUrl(url); return true; } catch { return false; }
   };
+
+  // The public front page. Without it anyone opening NEXION's address saw a JSON "not found" error.
+  const frontPage = readFileSync(new URL("../../docs/index.html", import.meta.url), "utf8");
+  app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(frontPage));
 
   app.get("/health", async () => ({ ok: true, service: "nexion-platform", ts: new Date().toISOString() }));
   app.get("/api/status", async () => ({ integrations, mission }));

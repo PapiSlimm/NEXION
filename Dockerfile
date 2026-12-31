@@ -13,6 +13,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY constitution ./constitution
+COPY docs/index.html ./docs/index.html
 USER node
 EXPOSE 8080
 CMD ["node", "dist/index.js"]
