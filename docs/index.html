@@ -1609,8 +1609,11 @@ function liveCard(title, rows, badge) {
     rows.map(function (r) { return '<div class="cat-row"><span class="cn" style="width:160px">' + r[0] +
       '</span><span style="color:var(--ink);font-weight:600">' + r[1] + '</span></div>'; }).join("") + '</div>';
 }
-function sloCardSample(svc) {
-  return liveCard("Service SLO", [["Service", svc], ["Availability", "99.95%"], ["Firing monitors", "0"], ["Active incidents", "0"]], "sample");
+/* Shown only with real monitoring behind it. Made-up availability figures are worse than none. */
+function sloCard(slo) {
+  if (!slo || slo.__error || slo.source !== "datadog") return "";
+  return liveCard("Service SLO", [["Service", slo.service], ["Availability", slo.availability != null ? slo.availability + "%" : "—"],
+    ["Firing monitors", slo.openMonitors], ["Active incidents", slo.activeIncidents]], "live");
 }
 async function loadLiveSignals() {
   await loadPrimarySignals();
@@ -1653,25 +1656,20 @@ async function loadPrimarySignals() {
     wrap.innerHTML = '<div class="card">Loading…</div>';
     var gh = await nxFetch("/api/nexion/repo/" + repo + "/health");
     var slo = await nxFetch("/api/nexion/service/" + encodeURIComponent(svc) + "/slo");
-    if (gh && gh.__error) {
+    if (!gh || gh.__error || gh.source !== "github") {
       /* backend cold-starting (Render free tier sleeps when idle) — fall back to direct GitHub until it wakes */
       try {
         var direct = await githubDirect(repo);
-        wrap.innerHTML = liveCard("Repository health", ghRowsFrom(direct), "live") + sloCardSample(svc);
-        srcEl.textContent = "Backend is waking up (free instances sleep when idle — retries automatically) — showing live GitHub data directly meanwhile.";
+        wrap.innerHTML = liveCard("Repository health", ghRowsFrom(direct), "live");
+        srcEl.textContent = "Live from GitHub.";
         return;
       } catch (e1) { /* fall through to backend error rendering */ }
     }
     var bRows = (gh && !gh.__error)
       ? [["Repo", gh.repo], ["CI status", gh.ciStatus], ["Open PRs", gh.openPullRequests], ["Open issues", gh.openIssues], ["Last release", gh.lastRelease || "—"]]
       : [["Repo", repo], ["Error", (gh && gh.__error) || "unreachable"]];
-    var sloRows = (slo && !slo.__error)
-      ? [["Service", slo.service], ["Availability", slo.availability != null ? slo.availability + "%" : "—"], ["Firing monitors", slo.openMonitors], ["Active incidents", slo.activeIncidents]]
-      : [["Service", svc], ["Error", (slo && slo.__error) || "unreachable"]];
-    wrap.innerHTML = liveCard("Repository health", bRows, (gh && gh.source) || "—") +
-                     liveCard("Service SLO", sloRows, (slo && slo.source) || "—");
-    srcEl.textContent = "Backend: " + window.NEXION_API_BASE + " · GitHub source: " + ((gh && gh.source) || "—") +
-                        " · Datadog source: " + ((slo && slo.source) || "—");
+    wrap.innerHTML = liveCard("Repository health", bRows, "live") + sloCard(slo);
+    srcEl.textContent = "Live from NEXION.";
     return;
   }
 
@@ -1681,7 +1679,7 @@ async function loadPrimarySignals() {
     wrap.innerHTML = liveCard("Repository health", ghRowsFrom({
       repo: snap.repo, branch: snap.defaultBranch, stars: snap.stars, forks: snap.forks,
       openPRs: snap.openPRs, openIssues: snap.openIssuesInclPRs - snap.openPRs, lastPush: snap.lastPush
-    }), "snapshot") + sloCardSample(svc);
+    }), "snapshot");
     srcEl.textContent = "Snapshot from " + snap.fetchedAt + " — refreshing live from api.github.com…";
   } else {
     wrap.innerHTML = '<div class="card">Pulling live data from api.github.com…</div>';
@@ -1697,15 +1695,14 @@ async function loadPrimarySignals() {
         note = " · " + NEXION_REPO + " isn't visible to the public API (private, or not created yet — if private, set window.NEXION_GITHUB_TOKEN); showing " + NEXION_REPO_FALLBACK + " instead.";
       } else { throw e0; }
     }
-    wrap.innerHTML = liveCard("Repository health", ghRowsFrom(live), "live") + sloCardSample(svc);
-    srcEl.textContent = "Live from api.github.com (" + (window.NEXION_GITHUB_TOKEN ? "authenticated" : "unauthenticated, public repos") + ")" + note +
-      " · SLO card is sample until a backend with Datadog is deployed (set window.NEXION_API_BASE).";
+    wrap.innerHTML = liveCard("Repository health", ghRowsFrom(live), "live");
+    srcEl.textContent = "Live from api.github.com (" + (window.NEXION_GITHUB_TOKEN ? "authenticated" : "unauthenticated, public repos") + ")" + note;
   } catch (e) {
     var why = e && e.status === 403 ? "rate-limited (60 req/h unauthenticated — set window.NEXION_GITHUB_TOKEN to raise)"
             : e && e.status === 404 ? "repo not found (private repos need window.NEXION_GITHUB_TOKEN)"
             : String((e && e.message) || e);
     if (repo !== snap.repo) {
-      wrap.innerHTML = liveCard("Repository health", [["Repo", repo], ["Error", why]], "error") + sloCardSample(svc);
+      wrap.innerHTML = liveCard("Repository health", [["Repo", repo], ["Error", why]], "error");
     }
     srcEl.textContent = "Live pull failed: " + why + (repo === snap.repo ? " — showing embedded snapshot from " + snap.fetchedAt + "." : "");
   }
