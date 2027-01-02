@@ -786,7 +786,8 @@ const NAV = [
 ];
 function renderNav() {
   document.getElementById("navBar").innerHTML = NAV.map(([id, label]) =>
-    `<button id="nav-${id}" class="${state.view === id ? "on" : ""}" onclick="go('${id}')">${label}</button>`).join("");
+    `<button id="nav-${id}" class="${state.view === id ? "on" : ""}" onclick="go('${id}')">${label}</button>`).join("") +
+    `<button onclick="location.href='pricing.html'">Pricing</button>`;
 }
 function go(id) {
   state.view = id;
