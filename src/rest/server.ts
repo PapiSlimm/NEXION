@@ -134,6 +134,8 @@ export async function buildServer(): Promise<FastifyInstance> {
   // The public front page. Without it anyone opening NEXION's address saw a JSON "not found" error.
   const frontPage = readFileSync(new URL("../../docs/index.html", import.meta.url), "utf8");
   app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(frontPage));
+  const pricingPage = readFileSync(new URL("../../docs/pricing.html", import.meta.url), "utf8");
+  app.get("/pricing.html", async (_req, reply) => reply.type("text/html; charset=utf-8").send(pricingPage));
 
   app.get("/health", async () => ({ ok: true, service: "nexion-platform", ts: new Date().toISOString() }));
   app.get("/api/status", async () => ({ integrations, mission }));
